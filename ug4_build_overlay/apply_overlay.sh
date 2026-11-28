@@ -2,8 +2,10 @@
 # Reproduce the UG4 build used for the 2026-11-24 nephron work on another Mac.
 #
 # Usage:  bash apply_overlay.sh /path/to/UG4_promesh_ogrid [--build]
+# Works on macOS and Linux (tested on KAUST Ibex).
 #
-# 1. Checks every UG4 git repository against the commit in MANIFEST.md.
+# 1. Checks every UG4 git repository against the commit in MANIFEST.md
+#    and initialises git submodules where a repository has them (SuperLU6).
 #    A repository with local changes is first saved with `git stash` (recover
 #    with `git stash list` / `git stash pop`), then checked out at the
 #    manifest commit.
@@ -31,6 +33,7 @@ plugins/ProMesh 9f3ee2ea2a4b27cab9be59e814bc57e354b1a8e3 https://github.com/UG4/
 plugins/SuperLU6 50b43fdac91aba42057afedafdfb0d32e6c099ce https://github.com/UG4/plugin_SuperLU6.git
 externals/BoostForUG4 dbdd3c8cc7079c056f022d5f22545f18d5edf0f5 https://github.com/UG4/external_BoostForUG4.git
 externals/EigenForUG4 0ebff70a3d12b664beefab1b5b9b73515330a288 https://github.com/UG4/external_EigenForUG4.git
+tools/tetgen 20c21fa6d08d3c036212ac070d0761afc51339e2 https://github.com/UG4/tool_tetgen.git
 "
 
 echo "== UG4 root: $UG4"
@@ -51,6 +54,10 @@ echo "$REPOS" | while read -r repo want remote; do
       echo "-- $repo: checking out $want"
       git fetch origin
       git checkout --quiet "$want"
+    fi
+    if [ -f .gitmodules ]; then
+      echo "-- $repo: initialising submodules"
+      git submodule update --init --recursive
     fi
     echo "-- $repo at $(git rev-parse --short HEAD)"
   )
@@ -97,6 +104,6 @@ if [ "$DO_BUILD" = "--build" ]; then
     -DENABLE_ALL_PLUGINS=OFF -DConvectionDiffusion=ON -DLimex=ON -DLuaShell=OFF \
     -DNavierStokes=ON -DProMesh=ON -DSuperLU6=ON -DUSE_INTERNAL_SUPERLU=ON \
     -Dneuro_collection=ON
-  make -j"$(sysctl -n hw.ncpu)"
+  make -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)"
 fi
 echo "== Done"

@@ -32,10 +32,18 @@ index a8b17707b..f09ae3cda 100644
  #ifdef UG_PARALLEL
  	pcl::ProcessCommunicator procCom;
 diff --git a/ugbase/lib_disc/operator/preconditioner/line_smoothers.h b/ugbase/lib_disc/operator/preconditioner/line_smoothers.h
-index 9ea7f2326..68d6bc49d 100644
+index 9ea7f2326..f3481806b 100644
 --- a/ugbase/lib_disc/operator/preconditioner/line_smoothers.h
 +++ b/ugbase/lib_disc/operator/preconditioner/line_smoothers.h
-@@ -420,7 +420,9 @@ class LineGaussSeidel : public IPreconditioner<TAlgebra>
+@@ -413,14 +413,16 @@ class LineGaussSeidel : public IPreconditioner<TAlgebra>
+ 	//	Constructor
+ 		LineGaussSeidel(SmartPtr<ApproximationSpace<TDomain> > approxSpace){
+ 			m_spApproxSpace = approxSpace;
+-			m_init = false;
++			m_init = false; m_ind_end = 0;
+ 			m_nr_forwardx=1;
+ 			m_nr_backwardx=1;
+ 			m_nr_forwardy=1;
  			m_nr_backwardy=1;
  			m_nr_forwardz=1;
  			m_nr_backwardz=1;
@@ -46,6 +54,44 @@ index 9ea7f2326..68d6bc49d 100644
  		};
  
  	// 	Update ordering indices
+@@ -761,7 +763,7 @@ class LineVanka : public IPreconditioner<TAlgebra>
+ 	//	Constructor
+ 		LineVanka(SmartPtr<ApproximationSpace<TDomain> > approxSpace){
+ 			m_spApproxSpace = approxSpace;
+-			m_init = false;
++			m_init = false; m_ind_end = 0;
+ 			m_nr_forwardx=1;
+ 			m_nr_backwardx=1;
+ 			m_nr_forwardy=1;
+diff --git a/ugbase/lib_disc/spatial_disc/disc_util/fe_geom.cpp b/ugbase/lib_disc/spatial_disc/disc_util/fe_geom.cpp
+index 96161e0d3..0ccf6104d 100644
+--- a/ugbase/lib_disc/spatial_disc/disc_util/fe_geom.cpp
++++ b/ugbase/lib_disc/spatial_disc/disc_util/fe_geom.cpp
+@@ -46,21 +46,21 @@ DimFEGeometry<TWorldDim,TRefDim>::
+ DimFEGeometry() :
+ 	m_roid(ROID_UNKNOWN), m_quadOrder(0),
+ 	m_lfeID(),
+-	m_vIPLocal(NULL), m_vQuadWeight(NULL)
++	m_nip(0), m_vIPLocal(NULL), m_vQuadWeight(NULL), m_nsh(0)
+ {}
+ 
+ template <int TWorldDim, int TRefDim>
+ DimFEGeometry<TWorldDim,TRefDim>::
+ DimFEGeometry(size_t order, LFEID lfeid) :
+ 	m_roid(ROID_UNKNOWN), m_quadOrder(order), m_lfeID(lfeid),
+-	m_vIPLocal(NULL), m_vQuadWeight(NULL)
++	m_nip(0), m_vIPLocal(NULL), m_vQuadWeight(NULL), m_nsh(0)
+ {}
+ 
+ template <int TWorldDim, int TRefDim>
+ DimFEGeometry<TWorldDim,TRefDim>::
+ DimFEGeometry(ReferenceObjectID roid, size_t order, LFEID lfeid) :
+ 	m_roid(roid), m_quadOrder(order), m_lfeID(lfeid),
+-	m_vIPLocal(NULL), m_vQuadWeight(NULL)
++	m_nip(0), m_vIPLocal(NULL), m_vQuadWeight(NULL), m_nsh(0)
+ {}
+ 
+ template <int TWorldDim, int TRefDim>
 diff --git a/ugbase/lib_disc/spatial_disc/elem_disc/inner_boundary/inner_boundary.h b/ugbase/lib_disc/spatial_disc/elem_disc/inner_boundary/inner_boundary.h
 index 9c187a607..8768b99c9 100755
 --- a/ugbase/lib_disc/spatial_disc/elem_disc/inner_boundary/inner_boundary.h
