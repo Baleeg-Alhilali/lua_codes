@@ -94,6 +94,22 @@ outputName = util.GetParam("-output",
     "VTK output prefix (kept results: Results/<date>_<desc>/)")
 os.execute("mkdir -p \"" .. outputName:match("^(.*)/[^/]*$") .. "\"")
 
+-- Solver options (defaults reproduce all earlier results)
+preSmooth    = util.GetParamNumber("-preSmooth", 2, "GMG pre-smoothing steps")
+postSmooth   = util.GetParamNumber("-postSmooth", 2, "GMG post-smoothing steps")
+cycleType    = util.GetParam("-cycle", "V", "GMG cycle: V, W or F")
+linSolver    = util.GetParam("-linSolver", "bicgstab", "outer Krylov solver: bicgstab or gmres")
+gmresRestart = util.GetParamNumber("-gmresRestart", 50, "GMRES restart length (gmres only)")
+
+if cycleType ~= "V" and cycleType ~= "W" and cycleType ~= "F" then
+    print("Unknown -cycle " .. cycleType .. " (use V, W or F)")
+    exit()
+end
+if linSolver ~= "bicgstab" and linSolver ~= "gmres" then
+    print("Unknown -linSolver " .. linSolver .. " (use bicgstab or gmres)")
+    exit()
+end
+
 ------------------------------------------------------------------------------------------
 -- Functions
 ------------------------------------------------------------------------------------------
@@ -148,6 +164,13 @@ print(string.format(
     "Inlet: Q=%.6e mm^3/s (%.6g nL/min), R=%.6e mm, u_mean=%.6e mm/s, u_max=%.6e mm/s",
     inletFlowRate, inletFlowRate * 6.0e4, inletRadius,
     meanInletVelocity, maximumInletVelocity))
+if linSolver == "gmres" then
+    print(string.format("Solver: GMRES(%d) + GMG %s-cycle, %d pre / %d post smoothing steps",
+        gmresRestart, cycleType, preSmooth, postSmooth))
+else
+    print(string.format("Solver: BiCGStab + GMG %s-cycle, %d pre / %d post smoothing steps",
+        cycleType, preSmooth, postSmooth))
+end
 
 --------------------------------------------------------------------------------
 -- Domain and approximation space
@@ -305,16 +328,16 @@ uzawa:set_backward_iter(lineGS)
 uzawa:set_schur_operator_update(schurMassOp, 1.0 / kinematicViscosity)
 
 solverDesc = {
-    type = "bicgstab",                  -- ["bicgstab", "gmres", "cg", "linear"]
+    type = linSolver,                   -- -linSolver: ["bicgstab", "gmres"]; gmres built below
     precond = {
         type       = "gmg",             -- ["gmg", "ilu", "ilut", "jac", "gs", "sgs"]
         approxSpace    = approxSpace,
         discretization = domainDisc,
         rap        = true,              -- Galerkin coarse operators
         smoother   = uzawa,             -- ["ilu", "ilut", "jac", "gs", "sgs"] or a Lua smoother object
-        cycle      = "V",               -- ["V", "F", "W"]
-        preSmooth  = 2,
-        postSmooth = 2,
+        cycle      = cycleType,         -- -cycle: ["V", "F", "W"]
+        preSmooth  = preSmooth,         -- -preSmooth
+        postSmooth = postSmooth,        -- -postSmooth
         baseSolver = "superlu",         -- ["superlu", "lu", "ilu", ...]; coarse level 0 only, to be replaced
         baseLevel  = 0,
         gatheredBaseSolverIfAmbiguous = true,
@@ -335,7 +358,14 @@ solverDesc = {
 }
 
 util.solver.defaults.approxSpace = approxSpace
-solver = util.solver.CreateLinearSolver(solverDesc)
+if linSolver == "gmres" then
+    -- util.solver hard-codes GMRES(5); build GMRES(gmresRestart) directly
+    solver = GMRES(gmresRestart)
+    solver:set_preconditioner(util.solver.CreatePreconditioner(solverDesc.precond))
+    solver:set_convergence_check(util.solver.CreateConvCheck(solverDesc.convCheck))
+else
+    solver = util.solver.CreateLinearSolver(solverDesc)
+end
 
 ------------------------------------------------------------------------------------------
 -- Initial conditions

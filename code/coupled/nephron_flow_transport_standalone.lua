@@ -96,6 +96,23 @@ outletKinematicPressure = 2.6664474e6     -- [mm^2/s^2] Outlet
 -- solver) or "FV1" (box-conservative, GMRES(100) + Uzawa/ILU GMG).
 darcyScheme = "FE"
 
+-- Flow-solver options (defaults reproduce earlier results: BiCGStab for FE,
+-- GMRES(100) for FV1, GMG V-cycle with 2 + 2 smoothing steps)
+flowPreSmooth    = util.GetParamNumber("-preSmooth", 2, "flow GMG pre-smoothing steps")
+flowPostSmooth   = util.GetParamNumber("-postSmooth", 2, "flow GMG post-smoothing steps")
+flowCycle        = util.GetParam("-cycle", "V", "flow GMG cycle: V, W or F")
+flowLinSolver    = util.GetParam("-linSolver", darcyScheme == "FE" and "bicgstab" or "gmres",
+    "flow outer Krylov solver: bicgstab or gmres")
+flowGmresRestart = util.GetParamNumber("-gmresRestart", 100, "flow GMRES restart length (gmres only)")
+if flowCycle ~= "V" and flowCycle ~= "W" and flowCycle ~= "F" then
+    print("Unknown -cycle " .. flowCycle .. " (use V, W or F)")
+    exit()
+end
+if flowLinSolver ~= "bicgstab" and flowLinSolver ~= "gmres" then
+    print("Unknown -linSolver " .. flowLinSolver .. " (use bicgstab or gmres)")
+    exit()
+end
+
 -- Parallel distribution and validation
 firstDistributionLevel = 0
 interfaceConservationTolerancePercent = 1.0e-1
@@ -208,6 +225,9 @@ print("Standalone quasi-steady nephron flow (" .. darcyScheme .. " Darcy) and le
 print("Grid: " .. gridName)
 print("Refinements: " .. numRefs)
 print("MPI processes: " .. NumProcs())
+print(string.format("Flow solver: %s + GMG %s-cycle, %d pre / %d post smoothing steps",
+    flowLinSolver == "gmres" and string.format("GMRES(%d)", flowGmresRestart) or "BiCGStab",
+    flowCycle, flowPreSmooth, flowPostSmooth))
 print(string.format(
     "Inlet: Q=%.6e mm^3/s, R=%.6e mm, u_mean=%.6e mm/s",
     inletFlowRate, inletRadius, meanInletVelocity))
@@ -437,10 +457,10 @@ end
 -- iterate instead makes the outer BiCGStab diverge.
 flowCoarseSolverChoice = "superlu"
 util.solver.defaults.approxSpace = approxSpace
-if darcyScheme == "FE" then flowSolver = BiCGStab() else flowSolver = GMRES(100) end
+if flowLinSolver == "bicgstab" then flowSolver = BiCGStab() else flowSolver = GMRES(flowGmresRestart) end
 flowSolver:set_preconditioner(util.solver.CreatePreconditioner({
     type = "gmg", approxSpace = approxSpace, discretization = domainDisc,
-    rap = true, smoother = uzawa, cycle = "V", preSmooth = 2, postSmooth = 2,
+    rap = true, smoother = uzawa, cycle = flowCycle, preSmooth = flowPreSmooth, postSmooth = flowPostSmooth,
     -- TEMPORARY (user, 2026-11-28): SuperLU on level 0 only, as the flow-only
     -- scripts, until an iterative coarse solve works at r2 (["superlu",
     -- IterativeCoarseSolver()]).  The transport block stays fully iterative.
