@@ -284,9 +284,20 @@ function HoldFields(boundary, fields, subsets)
     for _, field in ipairs(fields) do boundary:add(field, subsets) end
 end
 
+-- Zero vector with a defined (consistent) parallel storage type.  A bare
+-- GridFunction(approxSpace) has none: element-wise ops (VecHadamardProd, VecLog,
+-- VecExp) keep the destination's type, and a later VecScaleAdd then fails in parallel
+-- ("storage masks are incompatible").  Equivalent of the standalone's solution:clone().
+function ConsistentVector()
+    local g = GridFunction(approxSpace)
+    g:set(0.0)
+    g:set_consistent_storage_type()
+    return g
+end
+
 -- 1 on the given field DoFs of the given subsets, 0 elsewhere
 function Indicator(field, subsets)
-    local g = GridFunction(approxSpace)
+    local g = ConsistentVector()
     g:set(0.0)
     Interpolate(1.0, g, field, subsets)
     g:set_consistent_storage_type()
@@ -345,9 +356,9 @@ function NodalBoundaryArea(boundary, indicator)
     neumann:add(1.0, boundary, membraneSubsets)
     local disc = DomainDiscretization(approxSpace)
     disc:add(neumann)
-    local zero = GridFunction(approxSpace)
+    local zero = ConsistentVector()
     zero:set(0.0)
-    local area = GridFunction(approxSpace)
+    local area = ConsistentVector()
     area:set(0.0)
     disc:assemble_defect(area, zero)
     if VecProd(area, indicator) < 0.0 then VecScaleAssign(area, -1.0, area) end
@@ -867,15 +878,15 @@ waterArea, waterAreaTotal = {}, {}
 waterArea.apical, waterAreaTotal.apical = NodalBoundaryArea(apicalSubsets, waterIndicator.apical.all)
 waterArea.basolateral, waterAreaTotal.basolateral = NodalBoundaryArea(
     BothNephrons({"Basolateral"}), waterIndicator.basolateral.all)
-waterOnes = GridFunction(approxSpace)
+waterOnes = ConsistentVector()
 waterOnes:set(1.0)
 waterOnes:set_consistent_storage_type()
-waterWork = {GridFunction(approxSpace), GridFunction(approxSpace), GridFunction(approxSpace)}
-waterFluxResidual = GridFunction(approxSpace)
+waterWork = {ConsistentVector(), ConsistentVector(), ConsistentVector()}
+waterFluxResidual = ConsistentVector()
 waterFlux = {apical = {0.0, 0.0}, basolateral = {0.0, 0.0}}
 waterFluxDensity, waterFluxData = {}, {}
 for _, side in ipairs({"apical", "basolateral"}) do
-    waterFluxDensity[side] = {forward = GridFunction(approxSpace), backward = GridFunction(approxSpace)}
+    waterFluxDensity[side] = {forward = ConsistentVector(), backward = ConsistentVector()}
     waterFluxData[side] = {}
     for _, direction in ipairs({"forward", "backward"}) do
         waterFluxDensity[side][direction]:set(0.0)
@@ -1127,7 +1138,7 @@ budgetTimeDisc = ThetaTimeStep(stationaryDisc, 1.0)
 indicators = {}
 for _, s in ipairs(soluteOrder) do
     local fields = transportFields[s]
-    local all = GridFunction(approxSpace)
+    local all = ConsistentVector()
     all:set(0.0)
     for _, compartment in ipairs(compartmentOrder) do
         Interpolate(1.0, all, fields[compartment], transportFieldSubsets[compartment])
@@ -1155,7 +1166,7 @@ for _, s in ipairs(soluteOrder) do
         end
     end
 end
-diagDefect = GridFunction(approxSpace)
+diagDefect = ConsistentVector()
 
 -- Reabsorption time series [pmol/s, pmol]; one row per nephron and solute, plus the
 -- shared-Inter bath flux
@@ -1192,10 +1203,10 @@ solution:set(0.0)
 steadyFlowDisc:adjust_solution(solution)
 solution:set_consistent_storage_type()
 flowMatrix = AssembledLinearOperator(steadyFlowDisc)
-rightHandSide = GridFunction(approxSpace)
+rightHandSide = ConsistentVector()
 steadyFlowDisc:assemble_linear(flowMatrix, rightHandSide)
 
-flowDefect = GridFunction(approxSpace)
+flowDefect = ConsistentVector()
 steadyFlowDisc:assemble_defect(flowDefect, solution)
 flowInitialDefect = VecNorm(flowDefect)
 flowStepTolerance = 1.0e-8 * flowInitialDefect
@@ -1263,9 +1274,9 @@ solTimeSeries = SolutionTimeSeries()
 solTimeSeries:push(solution:clone(), 0.0)
 gridLevel = solution:grid_level()
 transportJacobian = AssembledLinearOperator(timeDisc, gridLevel)
-transportDefect = GridFunction(approxSpace)
-transportCorrection = GridFunction(approxSpace)
-flowCorrection = GridFunction(approxSpace)
+transportDefect = ConsistentVector()
+transportCorrection = ConsistentVector()
+flowCorrection = ConsistentVector()
 flowSolver:set_convergence_check(flowStepConv)
 
 print("Assembling transport Jacobian and initializing GMG...")
