@@ -1,8 +1,9 @@
 # Two-nephron flow and transport setup for Ibex — 2026-11-29
 
-Status: **mesh geometry pass r0–r2; scripts and Ibex jobs written, not yet run on the new
-mesh.** No flow or transport result exists for this mesh yet. Simulations are run on KAUST
-Ibex, not on the workstation.
+Status: **mesh geometry pass r0–r2; two-nephron flow solved at r1 (Ibex, Mac) and r2
+(Mac, V(4,4)) with exact assembled interface conservation; OuterWall not yet calibrated;
+transport not yet run.** Not mesh-converged (two levels only). See the last section for
+the coarse-solve fix and `-baseSolver`.
 
 ## Mesh
 
@@ -50,11 +51,9 @@ TetGen; pass 1 and the final run must use identical `-BoxRefs` and padding
   Na, K, Cl and urea field that both nephrons exchange with. Mass balance is checked on the
   totals each step; reabsorption (water and solutes, pmol) is reported per nephron plus the
   shared-Inter bath flux, in the log and `<output>_reabsorption.csv`.
-- Solvers: no direct solver. Flow: BiCGStab + GMG (RAP, Uzawa line-GS/ILU), iterative
-  BiCGStab/ILU coarse solve on level 0. Transport: BiCGStab + GMG (RAP, ILU, iterative
-  coarse). Known limit (single fourth trace, 2026-11-26): at r2 the iterative coarse solve of
-  the RAP flow operator did not reach 1e-10 in 2000 iterations; the two-nephron r2 flow may
-  hit the same limit.
+- Solvers: flow BiCGStab + GMG (RAP, Uzawa line-GS/ILU), iterative BiCGStab/ILUT(1e-4)
+  coarse solve on level 0 by default (`-baseSolver superlu` is a temporary opt-in, see
+  below). Transport block: BiCGStab + GMG (RAP, ILU, iterative BiCGStab/ILU coarse).
 - Validation: on the old 2026-11-25 joint mesh at r0 (8 ranks, then with SuperLU coarse),
   the per-nephron constraints reproduced the earlier total exactly (8.4289 % of 2Q) and split
   it into 8.5560 % / 8.3019 %; pressure drops 1.7946e5 / 1.6497e5 as before. Both scripts
@@ -82,3 +81,88 @@ Both jobs assume UG4 at `$HOME/UG4_promesh_ogrid` and module `openmpi/4.1.4/gnu1
 Calibrated pressure and per-nephron reabsorption; flow iterations and true component
 defects per level; per-nephron interface mismatch; transport iterations per step, maximum
 mass-balance error, positivity; output paths.
+
+## Ibex runs, `-baseSolver` option and iterative coarse-solve fix (2026-11-29, later)
+
+### Ibex results with the original ILU coarse solve (user runs, development 788566b)
+
+- r1, 32 ranks, defaults: 44 iterations, average reduction 5.877128e-01, 6.6 min.
+  Nephron 1 reabsorbed 4.709827e-05 mm^3/s (9.4197 % of Q), outlet 4.567935e-04, drop
+  2.271143e5; nephron 2 4.274280e-05 (8.5486 %), outlet 4.611490e-04, drop 2.181274e5;
+  total 8.9841 % of 2Q; closure -0.7784 % for both nephrons.
+- r2, 64 ranks, V(4,4): outer BiCGStab converging (6.548e1 -> 1.705e-2 in 16 iterations),
+  then "Base solver on base level 0 failed" in iteration 17 -> MPI_ABORT.
+
+### Diagnosis: a weak coarse solver at its iteration cap, not a tolerance floor
+
+Per-call logging of the coarse BiCGStab (diagnostic copies in the session scratchpad, 8
+ranks on the Mac):
+
+| Case | coarse steps per call (min / median / max) | outer its | end of the late calls |
+|---|---|---|---|
+| single trace r1, ILU | ~180 / ~210 / 241 | 45 | absolute 1e-14 reached |
+| single trace r1, ILU, 32 and 64 ranks | 183 / 212 / 241, 173 / 217 / 249 | 44, 44 | same |
+| single trace r2, ILU | 357 / 435 / 733 | 87 | absolute 1e-14 reached |
+| two nephrons r1, ILU | 282 / 675 / 907 | 43 | absolute 1e-14 reached |
+| two nephrons r2 V(4,4), ILU | 1173 / 1437 / **1849** (cap 2000) | 43 | absolute 1e-14 reached |
+
+- No floor: in every call the defect keeps falling until it meets the absolute 1e-14
+  criterion (late calls) or the 1e-10 reduction (early calls); no call stagnates.
+- The number of steps grows with refinement because with `rap = true` the level-0 operator
+  is the Galerkin product of the finest level (single trace: 210 -> 435 steps r1 -> r2), and
+  the two-nephron coarse operator is harder than the single-trace one (907 vs 241 at r1).
+  At two-nephron r2 the worst call needed 1849 of the 2000 allowed steps on 8 ranks (call
+  13, i.e. outer iteration ~13); with the different 64-rank partition on Ibex a call in
+  iteration 17 exceeded the cap. The rank count itself does not matter (the coarse step
+  counts at 8, 32 and 64 ranks are the same).
+- The single-trace r2 failure recorded on 2026-11-26 did not reproduce: with the current
+  build (after the 2026-11-28 uninitialised-member fixes) single-trace r2 converges with the
+  ILU coarse solve in 87 iterations, 284 s, with the Ibex SuperLU fluxes.
+
+### Fix: ILUT(1e-4) as coarse preconditioner
+
+Two-nephron r1, 8 ranks, coarse BiCGStab with:
+
+| Coarse preconditioner | steps per call (min / median / max) | outer its | solver time |
+|---|---|---|---|
+| ILU (old default) | 282 / 675 / 907 | 43 | 237 s |
+| ILUT 1e-4 | 125 / 223 / 239 | 43 | 155 s |
+| ILUT 1e-5 | 90 / 167 / 179 | 43 | 220 s |
+| ILUT 1e-6 | 52 / 83 / 85 | 43 | 300 s |
+
+ILUT(1e-4) is the new "iterative" default (`ILUT(1.0e-4)` object, no reordering; the
+coarse convergence check is unchanged: 2000 iterations, absolute 1e-14, reduction 1e-10).
+Tighter thresholds need fewer steps but cost more in the factorization. The outer
+iteration counts are unchanged, so the coarse solve stays accurate enough for the
+non-flexible outer BiCGStab.
+
+### `-baseSolver` option (both two-nephron scripts, flow block only)
+
+`-baseSolver iterative` (default; BiCGStab + ILUT(1e-4) on level 0) or `-baseSolver superlu`
+(temporary opt-in: SuperLU on level 0, `gatheredBaseSolverIfAmbiguous = true`). The choice is
+printed in the solver line. The transport block keeps its own iterative ILU coarse solve.
+
+### Ibex job scripts
+
+`UG4` defaults to `$UG4_ROOT` (else `$HOME/UG4_promesh_ogrid`); `~/ug4_env.sh` is sourced
+when present (otherwise `module load`); `OUT` defaults to
+`/ibex/user/$USER/runs/<date>_<name>` when that directory exists; `#SBATCH --nodes=1`;
+`EXTRA` is appended to every ugshell call and echoed; ranks are launched with
+`srun --kill-on-bad-exit=1 -n <ntasks>` inside SLURM (`LAUNCH` overrides, e.g.
+`LAUNCH="mpirun -np 64"` if srun cannot start the Open MPI build). `bash -n` passes for both.
+
+### Tests (Mac, 8 ranks unless noted; outputs in the session scratchpad, deleted)
+
+| Test | Result |
+|---|---|
+| T1 single trace serial r1, defaults (`nephron_flow_fourth_pad100.lua`, unchanged) | 42 its, 5.739063e-01; Apical Stokes 8.997234e-06, Darcy -4.455976e-05; inlet pressure 2.840451029987e+06 (exact) |
+| T2 two nephrons r1, defaults (ILUT coarse), 32 ranks | 44 its, 5.876738e-01 (Ibex ILU 5.877128e-01); nephron 1 9.4197 %, nephron 2 8.5486 %, total 8.9841 % of 2Q, closure -0.7784 %; per-nephron reabsorbed/outlet identical to all printed digits; 157 s |
+| T3 two nephrons r1, `-baseSolver superlu` | 44 its, 5.860260e-01; fluxes identical to T2 to all printed digits; 25 s |
+| T4 single trace r2, ILUT coarse | 84 its; coarse steps 73 / 83 / 89; Stokes 2.919770e-05, Darcy -4.702376e-05 (= Ibex SuperLU); interface rows +-5.001966e-05; 195 s (ILU coarse: 87 its, 284 s) |
+| T4b two nephrons r2, V(4,4), ILUT coarse (the Ibex failure case) | converged, 46 its; coarse steps 179 / 193 / 233; nephron 1 9.3725 %, nephron 2 8.5073 %, total 8.9399 % of 2Q, closure -0.2011 %; final true defect 3.2e-9; interface mismatch <= 2.5e-7 %; 987 s (ILU coarse on the Mac: 43 its, 1243 s, coarse max 1849 steps) |
+| T5 `bash -n` on both job scripts | pass |
+
+Two-nephron r1 -> r2 (V(4,4)): total reabsorption 8.9841 -> 8.9399 % of 2Q (0.5 %), pressure
+drop nephron 1 2.271143e5 -> 2.282189e5 (0.5 %), nephron 2 2.181274e5 -> 2.184677e5
+(0.2 %); two levels only, so no convergence claim. The SuperLU coarse solve is about 6x faster
+at r1 here; the iterative default is the scalable path.

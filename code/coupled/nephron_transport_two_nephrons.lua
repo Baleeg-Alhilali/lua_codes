@@ -160,9 +160,15 @@ postSmooth   = util.GetParamNumber("-postSmooth", 2, "flow GMG post-smoothing st
 cycleType    = util.GetParam("-cycle", "V", "flow GMG cycle: V, W or F")
 linSolver    = util.GetParam("-linSolver", "bicgstab", "flow Krylov solver: bicgstab or gmres")
 gmresRestart = util.GetParamNumber("-gmresRestart", 50, "flow GMRES restart length (gmres only)")
+baseSolverChoice = util.GetParam("-baseSolver", "iterative",
+    "flow GMG coarse solver: iterative or superlu (superlu: temporary option)")
 
 if cycleType ~= "V" and cycleType ~= "W" and cycleType ~= "F" then
     print("Unknown -cycle " .. cycleType .. " (use V, W or F)")
+    exit()
+end
+if baseSolverChoice ~= "iterative" and baseSolverChoice ~= "superlu" then
+    print("Unknown -baseSolver " .. baseSolverChoice .. " (use iterative or superlu)")
     exit()
 end
 if linSolver ~= "bicgstab" and linSolver ~= "gmres" then
@@ -387,7 +393,21 @@ function UpdateWaterFlux(currentSolution)
     end
 end
 
--- Iterative GMG coarse-level solver (no direct solver)
+-- Iterative GMG coarse-level solver (no direct solver), solved tightly so the outer
+-- Krylov method sees an essentially fixed preconditioner.  ILUT(1e-4), not ILU: the
+-- Galerkin coarse operator gets harder with each refinement, and ILU needed up to 907
+-- BiCGStab steps per call at two-nephron r1 and exceeded the 2000-step cap at r2
+-- (docs/TWO_NEPHRON_FLOW_TRANSPORT_2026-11-29.md)
+function FlowCoarseSolver()
+    return {
+        type = "bicgstab",
+        precond = ILUT(1.0e-4),     -- [ILUT(threshold), {type = "ilu"}]
+        convCheck = {type = "standard", iterations = 2000, absolute = 1.0e-14,
+                     reduction = 1.0e-10, verbose = false}
+    }
+end
+
+-- Iterative GMG coarse-level solver of the transport block (no direct solver)
 function IterativeCoarseSolver()
     return {
         type = "bicgstab",
@@ -654,9 +674,9 @@ for i = 1, 2 do
 end
 print(string.format("OuterWall %.6e mm^2/s^2 (%.1f Pa)", outerKinematicPressure,
     outerKinematicPressure * 1.0e-3))
-print(string.format("Flow solver: %s + GMG %s-cycle, %d pre / %d post smoothing steps",
+print(string.format("Flow solver: %s + GMG %s-cycle, %d pre / %d post smoothing steps, %s coarse solve",
     linSolver == "gmres" and string.format("GMRES(%d)", gmresRestart) or "BiCGStab",
-    cycleType, preSmooth, postSmooth))
+    cycleType, preSmooth, postSmooth, baseSolverChoice))
 print(string.format("Transport: 0 to %.6g s, dt=%.6g s, output every %d steps",
     endTime, dt, outputEverySteps))
 for _, s in ipairs(soluteOrder) do
@@ -990,7 +1010,7 @@ flowSolverDesc = {
         cycle      = cycleType,         -- -cycle: ["V", "F", "W"]
         preSmooth  = preSmooth,         -- -preSmooth
         postSmooth = postSmooth,        -- -postSmooth
-        baseSolver = IterativeCoarseSolver(), -- [IterativeCoarseSolver(), "superlu"]; no direct solver
+        baseSolver = baseSolverChoice == "superlu" and "superlu" or FlowCoarseSolver(),  -- -baseSolver
         baseLevel  = 0,
         gatheredBaseSolverIfAmbiguous = true,
         transfer = {
