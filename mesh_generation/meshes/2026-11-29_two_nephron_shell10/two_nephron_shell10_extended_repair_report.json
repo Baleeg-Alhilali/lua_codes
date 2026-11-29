@@ -1,0 +1,102 @@
+{
+  "traces": [
+    {
+      "input": "/private/tmp/claude-715315259/-Users-alhilaba-Documents-Promesh-swc-Model-code-flow/7335e87e-b7e3-47c3-845e-f0031275500b/scratchpad/two_nephron/p1_pad200_outerwall_extended.swc#tree1",
+      "output": "/private/tmp/claude-715315259/-Users-alhilaba-Documents-Promesh-swc-Model-code-flow/7335e87e-b7e3-47c3-845e-f0031275500b/scratchpad/two_nephron/ext_pad200.swc",
+      "method": "inextensible rod (repair_trace_rod.py)",
+      "joint_with": [
+        "/private/tmp/claude-715315259/-Users-alhilaba-Documents-Promesh-swc-Model-code-flow/7335e87e-b7e3-47c3-845e-f0031275500b/scratchpad/two_nephron/p1_pad200_outerwall_extended.swc#tree2"
+      ],
+      "targets": {
+        "clearance_um": 75.0,
+        "min_curvature_radius_um": 55.0,
+        "exclusion_arclength_um": 80.0
+      },
+      "before": {
+        "length_um": 1894.8766023295627,
+        "min_curvature_radius_um": 10.915387757152585,
+        "min_nonlocal_distance_um": 73.95731020557872
+      },
+      "after": {
+        "length_um": 1894.2157045615443,
+        "min_curvature_radius_um": 55.96842720961367,
+        "min_nonlocal_distance_um": 77.12859408962596
+      },
+      "displacement": {
+        "max_displacement_um": 14.170192124493887,
+        "mean_displacement_um": 1.711679515963375,
+        "fraction_moved_over_2um": 0.23089088033737482
+      },
+      "length_retained_vs_raw": 0.9989716244403537,
+      "raw_length_um": 1896.1656749987533,
+      "denoised_length_um": 1894.556940633251,
+      "target_length_um": 1894.556940633251,
+      "segments": 758,
+      "segment_length_um": 2.4994154889620726,
+      "seconds": 364.42378187179565,
+      "min_cross_trace_distance_um": 77.90169410536389,
+      "before_min_cross_trace_distance_um": 47.53349271594152
+    },
+    {
+      "input": "/private/tmp/claude-715315259/-Users-alhilaba-Documents-Promesh-swc-Model-code-flow/7335e87e-b7e3-47c3-845e-f0031275500b/scratchpad/two_nephron/p1_pad200_outerwall_extended.swc#tree2",
+      "output": "/private/tmp/claude-715315259/-Users-alhilaba-Documents-Promesh-swc-Model-code-flow/7335e87e-b7e3-47c3-845e-f0031275500b/scratchpad/two_nephron/ext_pad200.swc",
+      "method": "inextensible rod (repair_trace_rod.py)",
+      "joint_with": [
+        "/private/tmp/claude-715315259/-Users-alhilaba-Documents-Promesh-swc-Model-code-flow/7335e87e-b7e3-47c3-845e-f0031275500b/scratchpad/two_nephron/p1_pad200_outerwall_extended.swc#tree1"
+      ],
+      "targets": {
+        "clearance_um": 75.0,
+        "min_curvature_radius_um": 55.0,
+        "exclusion_arclength_um": 80.0
+      },
+      "before": {
+        "length_um": 1800.1854582141973,
+        "min_curvature_radius_um": 17.14099931339365,
+        "min_nonlocal_distance_um": 57.05989067611485
+      },
+      "after": {
+        "length_um": 1799.6683816924094,
+        "min_curvature_radius_um": 57.63195657729003,
+        "min_nonlocal_distance_um": 77.56801533576426
+      },
+      "displacement": {
+        "max_displacement_um": 23.532201744543034,
+        "mean_displacement_um": 2.453062774216391,
+        "fraction_moved_over_2um": 0.22586015538290788
+      },
+      "length_retained_vs_raw": 0.9991782102162183,
+      "raw_length_um": 1801.1485471675448,
+      "denoised_length_um": 1799.9824852679853,
+      "target_length_um": 1799.9824852679853,
+      "segments": 720,
+      "segment_length_um": 2.4999756739833128,
+      "seconds": 364.42378282546997,
+      "min_cross_trace_distance_um": 77.90169410536389,
+      "before_min_cross_trace_distance_um": 47.53349271594152
+    }
+  ],
+  "stages": [
+    {
+      "min_curvature_radius_um": 54.79361226187832,
+      "min_nonlocal_distance_um": 76.94730764124601,
+      "min_cross_curve_distance_um": 76.10997643081615,
+      "length_um": [
+        1894.20798215121,
+        1799.6731745160132
+      ],
+      "segment_length_rel_dev_max": 2.5813789145567867e-05,
+      "weight": 10.0
+    },
+    {
+      "min_curvature_radius_um": 55.96842720961367,
+      "min_nonlocal_distance_um": 77.12859408962596,
+      "min_cross_curve_distance_um": 77.90169410536389,
+      "length_um": [
+        1894.2157045615443,
+        1799.6683816924094
+      ],
+      "segment_length_rel_dev_max": 3.7067552226321965e-05,
+      "weight": 40.0
+    }
+  ]
+}

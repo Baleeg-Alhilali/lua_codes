@@ -9,6 +9,14 @@
 #        ROD_OPTS options for repair_trace_rod.py (default: a 35 um bend
 #        target; the joint 3rd+4th repair at 32 um inverted linear caps at r1
 #        on the fourth trace, 35 um passed r1 with hex 0.971, 2026-11-24).
+#        INTER_OPTS replaces the shell options, e.g. the 10 um shell of two
+#        5 um hex layers of the 2026-11-26 best mesh:
+#        "-prismInterThickness 10 -interMinLayers 2 -interMaxLayers 2 -anisotropy 1.5"
+#        (with ROD_OPTS "--min-curvature-radius 55 --clearance 75 --inter-shell 10
+#        --ramp-steps 24 --lbfgs-iters 1000 --w-length 1e5 --margin 0.06 --max-stages 16"
+#        and PADDING=200 for the third + fourth traces; 100 and 150 fail the terminal
+#        transition, 2026-11-29). Pass 1 and the final run must use identical -BoxRefs
+#        and padding, or the terminals move sideways and TetGen fails.
 # The raw traces end close together at the image edge, so the coil repair uses
 # --free-ends (soft end anchors) to separate the terminals before extension.
 set -u
@@ -20,7 +28,7 @@ ROD_OPTS=${ROD_OPTS:---min-curvature-radius 35}
 HERE=$(cd "$(dirname "$0")" && pwd)
 MG=$(cd "$HERE/.." && pwd)
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
-MESH="-skipSmoothing 1 -centerlineScale 1 -radius 10 -membraneThickness 10 -ogrid 12 -BoxRefs 3 -interMesh hex -prismInterThickness 3"
+MESH="-skipSmoothing 1 -centerlineScale 1 -radius 10 -membraneThickness 10 -ogrid 12 -BoxRefs 3 -interMesh hex ${INTER_OPTS:--prismInterThickness 3}"
 
 COILS=""; SWCARGS=""; k=0
 for raw in "$@"; do
